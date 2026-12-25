@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fsociedade — Painel privado</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0b0f14;
+  --card: #141b24;
+  --line: #26313f;
+  --text: #f4f7fa;
+  --muted: #a9b6c4;
+  --accent: #ffffff;
+  --ink: #0b0f14;
+  --danger: #ff7a7a;
+  --ok: #7ee2a8;
+  --warn: #ffd479;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.wrap { max-width: 760px; margin: 0 auto; padding: 20px 16px 40px; }
+.top { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+h1 { margin: 0; font-size: 30px; font-weight: 650; letter-spacing: .2px; }
+h2 { margin: 0 0 12px; font-size: 20px; font-weight: 600; }
+.sub, .hint { color: var(--muted); }
+.sub { margin: 4px 0 0; }
+.hint { font-size: 14px; }
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 18px;
+  margin-top: 18px;
+}
+label { display: block; margin: 14px 0; font-size: 14px; color: var(--muted); }
+input, select {
+  display: block; width: 100%; margin-top: 6px;
+  padding: 12px; font-size: 16px;
+  color: var(--text); background: #0e141c;
+  border: 1px solid var(--line); border-radius: 10px;
+}
+input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+button {
+  appearance: none; border: 1px solid var(--line); cursor: pointer;
+  padding: 11px 18px; border-radius: 999px; font-size: 15px; font-weight: 600;
+  background: #1c2633; color: var(--text);
+}
+button.primary { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+button.ghost { background: transparent; }
+button.danger { color: var(--danger); }
+button:disabled { opacity: .45; cursor: default; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.row.between { justify-content: space-between; }
+.hidden { display: none !important; }
+.msg {
+  margin-top: 18px; padding: 12px 14px; border-radius: 12px;
+  border: 1px solid var(--line); background: #101820;
+}
+.msg.error { border-color: var(--danger); color: #ffd7d7; }
+.msg.ok { border-color: var(--ok); }
+.accounts { display: grid; gap: 10px; margin-top: 12px; }
+.account {
+  border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
+  display: grid; gap: 8px;
+}
+.account .who { font-weight: 600; overflow-wrap: anywhere; }
+.account .meta { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.badge {
+  display: inline-block; padding: 2px 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 700; border: 1px solid var(--line);
+}
+.badge.pending { color: var(--warn); }
+.badge.active { color: var(--ok); }
+.badge.blocked { color: var(--danger); }
+.foot { color: var(--muted); font-size: 13px; margin-top: 24px; }
+@media (max-width: 520px) {
+  .wrap { padding: 16px 12px 32px; }
+  .card { padding: 14px; }
+  button { flex: 1 1 auto; }
+  .top button { flex: 0 0 auto; }
+}
+
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <h1>Fsociedade</h1>
+      <p class="sub">Painel privado — contas e lista remota</p>
+    </div>
+    <button id="logoutBtn" class="ghost hidden" type="button">Sair</button>
+  </header>
+
+  <p id="msg" class="msg hidden" role="status"></p>
+
+  <section id="setupCard" class="card hidden">
+    <h2>Conectar ao seu projeto</h2>
+    <p class="hint">Cole a <strong>URL do projeto</strong> e a <strong>anon key</strong>
+      (Supabase → Settings → API). São públicas; a segurança é o RLS.
+      Nunca cole a <strong>service_role</strong> aqui.</p>
+    <label>URL do projeto
+      <input id="cfgUrl" type="url" inputmode="url" placeholder="https://SEU-PROJETO.supabase.co" autocomplete="off">
+    </label>
+    <label>Anon key
+      <input id="cfgKey" type="password" placeholder="eyJ…" autocomplete="off">
+    </label>
+    <button id="cfgSave" class="primary" type="button">Salvar neste navegador</button>
+  </section>
+
+  <section id="loginCard" class="card hidden">
+    <h2>Entrar</h2>
+    <p class="hint">Use a sua conta de administrador (a mesma criada no app
+      e promovida no SQL).</p>
+    <label>E-mail
+      <input id="loginEmail" type="email" autocomplete="username">
+    </label>
+    <label>Senha
+      <input id="loginPass" type="password" autocomplete="current-password">
+    </label>
+    <button id="loginBtn" class="primary" type="button">Entrar</button>
+    <button id="cfgChange" class="ghost" type="button">Trocar projeto</button>
+  </section>
+
+  <div id="panel" class="hidden">
+    <section class="card">
+      <div class="row between">
+        <h2>Contas</h2>
+        <button id="refreshBtn" class="ghost" type="button">Atualizar</button>
+      </div>
+      <p class="hint" id="accountsSummary"></p>
+      <div id="accountsList" class="accounts"></div>
+    </section>
+
+    <section class="card">
+      <h2>Lista remota</h2>
+      <p class="hint">A lista nunca aparece na TV. Conta ativa recebe a
+        lista dela (se você definir uma) ou a global. Campos em branco
+        mantêm o que já está salvo e oculto.</p>
+      <label>Aplicar para
+        <select id="plScope">
+          <option value="">Todas as contas ativas (global)</option>
+        </select>
+      </label>
+      <p class="hint" id="plStatus"></p>
+      <label>Tipo
+        <select id="plKind">
+          <option value="m3u">Link M3U</option>
+          <option value="xtream">Xtream Codes</option>
+        </select>
+      </label>
+      <label>Nome (só para você identificar)
+        <input id="plName" type="text" placeholder="Minha lista" autocomplete="off">
+      </label>
+      <div id="plM3uFields">
+        <label>Link M3U (oculto depois de salvo)
+          <input id="plUrl" type="password" placeholder="Cole o link novo ou deixe em branco" autocomplete="off">
+        </label>
+      </div>
+      <div id="plXtreamFields" class="hidden">
+        <label>Servidor (oculto depois de salvo)
+          <input id="plServer" type="password" placeholder="http://servidor:porta — ou deixe em branco" autocomplete="off">
+        </label>
+        <label>Usuário (oculto depois de salvo)
+          <input id="plUser" type="password" placeholder="Usuário novo ou deixe em branco" autocomplete="off">
+        </label>
+        <label>Senha (oculta depois de salva)
+          <input id="plPass" type="password" placeholder="Senha nova ou deixe em branco" autocomplete="off">
+        </label>
+      </div>
+      <div class="row">
+        <button id="plSave" class="primary" type="button">Salvar lista</button>
+        <button id="plRemove" class="danger ghost" type="button">Remover lista</button>
+      </div>
+    </section>
+  </div>
+
+  <footer class="foot">
+    <p>Só você deve ter acesso a este painel. A lista e as senhas não
+      são mostradas depois de salvas.</p>
+  </footer>
+</main>
+<script>
+// Configuração PÚBLICA do painel Fsociedade.
+// URL do projeto e anon key são públicas por design (a segurança é o
+// RLS no banco). NUNCA coloque aqui a service_role key.
+// Você pode preencher aqui OU deixar vazio e digitar na primeira
+// abertura do painel (fica salvo só neste navegador).
+window.FSOCIEDADE_CONFIG = {
+  supabaseUrl: "https://hmoqbjxomegfgmpqchte.supabase.co",
+  supabaseAnonKey: "sb_publishable_gnD2heZONdC61NBkT68Raw_BctXuI1H",
+};
+
+</script>
+<script>
+"use strict";
+/* Fsociedade — painel privado (admin).
+   Fala direto com Supabase Auth + REST. Sem service_role: o RLS
+   garante que só admin ativa contas e edita a lista. */
+
+const $ = (id) => document.getElementById(id);
+const LS_CFG = "fsociedade_panel_config";
+const LS_SESSION = "fsociedade_panel_session";
+// Arquivo local (file://) no iPhone bloqueia localStorage
+// ("The operation is insecure"): usa memória nesse caso.
+const memStore = {};
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (_) { return memStore[k] ?? null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (_) { memStore[k] = v; } },
+  remove(k) { try { localStorage.removeItem(k); } catch (_) { delete memStore[k]; } },
+};
+
+let cfg = loadConfig();
+let session = loadSession(); // {access_token, refresh_token, user:{id,email}}
+let accounts = [];
+let currentPlaylist = null; // registro salvo (valores ocultos, só p/ manter em branco)
+
+function loadConfig() {
+  const fromFile = window.FSOCIEDADE_CONFIG || {};
+  if (fromFile.supabaseUrl && fromFile.supabaseAnonKey) {
+    return { url: cleanUrl(fromFile.supabaseUrl), key: fromFile.supabaseAnonKey };
+  }
+  try {
+    const raw = store.get(LS_CFG);
+    if (raw) {
+      const j = JSON.parse(raw);
+      if (j.url && j.key) return { url: cleanUrl(j.url), key: j.key };
+    }
+  } catch (_) {}
+  return null;
+}
+function cleanUrl(u) { return String(u || "").trim().replace(/\/+$/, ""); }
+function loadSession() {
+  try { return JSON.parse(store.get(LS_SESSION) || "null"); }
+  catch (_) { return null; }
+}
+function saveSession(s) {
+  session = s;
+  if (s) store.set(LS_SESSION, JSON.stringify(s));
+  else store.remove(LS_SESSION);
+}
+
+function showMsg(text, kind) {
+  const el = $("msg");
+  el.textContent = text || "";
+  el.className = "msg" + (kind ? " " + kind : "") + (text ? "" : " hidden");
+}
+function show(id, on) { $(id).classList.toggle("hidden", !on); }
+
+async function api(path, opts) {
+  opts = opts || {};
+  const headers = Object.assign(
+    { apikey: cfg.key, "Content-Type": "application/json" },
+    opts.headers || {}
+  );
+  if (session && session.access_token && !opts.noAuth) {
+    headers.Authorization = "Bearer " + session.access_token;
+  }
+  let res = await fetch(cfg.url + path, {
+    method: opts.method || "GET",
+    headers,
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  if (res.status === 401 && session && session.refresh_token && !opts.noAuth && !opts.retried) {
+    if (await refreshSession()) {
+      return api(path, Object.assign({}, opts, { retried: true }));
+    }
+  }
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (_) {}
+  if (!res.ok) {
+    const detail =
+      (data && (data.msg || data.message || data.error_description || data.error)) || "";
+    throw new Error(friendlyError(res.status, detail));
+  }
+  return data;
+}
+function friendlyError(status, detail) {
+  const d = String(detail || "").toLowerCase();
+  if (d.includes("invalid login")) return "E-mail ou senha incorretos.";
+  if (d.includes("email not confirmed")) return "E-mail ainda não confirmado no Supabase.";
+  if (status === 401 || status === 403) return "Sem permissão. Confira se esta conta é admin.";
+  if (status === 404) return "Não encontrado. Confira a URL do projeto e se o SQL foi rodado.";
+  return "Algo falhou (" + status + "). Tente de novo.";
+}
+
+async function refreshSession() {
+  try {
+    const data = await api("/auth/v1/token?grant_type=refresh_token", {
+      method: "POST",
+      noAuth: true,
+      body: { refresh_token: session.refresh_token },
+    });
+    saveSession({
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+      user: data.user,
+    });
+    return true;
+  } catch (_) {
+    saveSession(null);
+    return false;
+  }
+}
+
+async function isAdmin() {
+  const rows = await api(
+    "/rest/v1/app_admins?select=user_id&user_id=eq." +
+      encodeURIComponent(session.user.id)
+  );
+  return Array.isArray(rows) && rows.length > 0;
+}
+
+function render() {
+  const configured = !!cfg;
+  const logged = configured && !!session;
+  show("setupCard", !configured);
+  show("loginCard", configured && !logged);
+  show("panel", logged);
+  show("logoutBtn", logged);
+}
+
+async function enterPanel() {
+  if (!(await isAdmin())) {
+    saveSession(null);
+    render();
+    showMsg("Esta conta não é admin. Promova-a no SQL Editor (bloco no fim do SQL) e entre de novo.", "error");
+    return;
+  }
+  render();
+  await loadAccounts();
+  await loadPlaylist();
+}
+
+async function loadAccounts() {
+  accounts = await api(
+    "/rest/v1/accounts?select=user_id,email,display_name,status,created_at&order=created_at.asc"
+  );
+  const counts = { pending: 0, active: 0, blocked: 0 };
+  for (const a of accounts) counts[a.status] = (counts[a.status] || 0) + 1;
+  $("accountsSummary").textContent =
+    accounts.length + " conta(s): " + counts.pending + " pendente(s), " +
+    counts.active + " ativa(s), " + counts.blocked + " bloqueada(s).";
+  const list = $("accountsList");
+  list.textContent = "";
+  if (!accounts.length) {
+    list.textContent = "Nenhuma conta ainda. Crie a primeira no app.";
+  }
+  for (const a of accounts) list.appendChild(accountCard(a));
+  // escopo da lista: global + cada conta
+  const scope = $("plScope");
+  const keep = scope.value;
+  scope.textContent = "";
+  scope.appendChild(new Option("Todas as contas ativas (global)", ""));
+  for (const a of accounts) {
+    scope.appendChild(new Option("Só para " + a.email, a.user_id));
+  }
+  scope.value = [...scope.options].some((o) => o.value === keep) ? keep : "";
+}
+
+function accountCard(a) {
+  const box = document.createElement("div");
+  box.className = "account";
+  const who = document.createElement("div");
+  who.className = "who";
+  who.textContent = (a.display_name ? a.display_name + " — " : "") + a.email;
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  const when = a.created_at ? new Date(a.created_at).toLocaleString("pt-BR") : "";
+  meta.textContent = "ID " + a.user_id + (when ? " • criada em " + when : "");
+  const row = document.createElement("div");
+  row.className = "row";
+  const badge = document.createElement("span");
+  badge.className = "badge " + a.status;
+  badge.textContent =
+    a.status === "active" ? "Ativa" : a.status === "blocked" ? "Bloqueada" : "Pendente";
+  row.appendChild(badge);
+  const mk = (label, status, cls) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    if (cls) b.className = cls;
+    b.onclick = () => setStatus(a, status, b);
+    return b;
+  };
+  if (a.status !== "active") row.appendChild(mk("Ativar", "active", "primary"));
+  if (a.status === "active") row.appendChild(mk("Bloquear", "blocked", "danger ghost"));
+  if (a.status === "blocked") row.appendChild(mk("Voltar p/ pendente", "pending", "ghost"));
+  box.append(who, meta, row);
+  return box;
+}
+
+async function setStatus(account, status, btn) {
+  btn.disabled = true;
+  try {
+    await api("/rest/v1/accounts?user_id=eq." + encodeURIComponent(account.user_id), {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: { status },
+    });
+    showMsg("Conta " + account.email + " agora está " +
+      (status === "active" ? "ativa." : status === "blocked" ? "bloqueada." : "pendente."), "ok");
+    await loadAccounts();
+  } catch (e) {
+    showMsg(e.message, "error");
+    btn.disabled = false;
+  }
+}
+
+function scopeFilter() {
+  const owner = $("plScope").value;
+  return owner
+    ? "owner_id=eq." + encodeURIComponent(owner)
+    : "owner_id=is.null";
+}
+
+async function loadPlaylist() {
+  const rows = await api(
+    "/rest/v1/playlist_configs?select=id,owner_id,kind,name,m3u_url,server,username,password,version,content_hash,updated_at&" +
+      scopeFilter()
+  );
+  currentPlaylist = Array.isArray(rows) && rows.length ? rows[0] : null;
+  // Nunca mostrar segredos salvos: campos voltam em branco.
+  $("plUrl").value = "";
+  $("plServer").value = "";
+  $("plUser").value = "";
+  $("plPass").value = "";
+  if (currentPlaylist) {
+    $("plKind").value = currentPlaylist.kind;
+    $("plName").value = currentPlaylist.name || "";
+    const when = currentPlaylist.updated_at
+      ? new Date(currentPlaylist.updated_at).toLocaleString("pt-BR") : "";
+    $("plStatus").textContent =
+      "Salva (" + (currentPlaylist.kind === "xtream" ? "Xtream" : "M3U") +
+      ") • versão " + currentPlaylist.version +
+      " • hash " + String(currentPlaylist.content_hash || "").slice(0, 12) +
+      (when ? " • atualizada em " + when : "") +
+      ". Deixe os campos ocultos em branco para manter.";
+  } else {
+    $("plName").value = "";
+    $("plStatus").textContent = "Nenhuma lista salva neste escopo ainda.";
+  }
+  syncKindFields();
+}
+
+function syncKindFields() {
+  const xtream = $("plKind").value === "xtream";
+  show("plM3uFields", !xtream);
+  show("plXtreamFields", xtream);
+}
+
+async function savePlaylist() {
+  const kind = $("plKind").value;
+  const old = currentPlaylist || {};
+  const body = {
+    owner_id: $("plScope").value || null,
+    kind,
+    name: $("plName").value.trim() || "Minha lista",
+    m3u_url: kind === "m3u" ? ($("plUrl").value.trim() || old.m3u_url || "") : "",
+    server: kind === "xtream" ? ($("plServer").value.trim() || old.server || "") : "",
+    username: kind === "xtream" ? ($("plUser").value.trim() || old.username || "") : "",
+    password: kind === "xtream" ? ($("plPass").value || old.password || "") : "",
+    updated_by: session.user.id,
+  };
+  if (kind === "m3u" && !body.m3u_url) {
+    showMsg("Cole o link M3U (não há nenhum salvo neste escopo).", "error");
+    return;
+  }
+  if (kind === "xtream" && (!body.server || !body.username)) {
+    showMsg("Preencha servidor e usuário do Xtream.", "error");
+    return;
+  }
+  $("plSave").disabled = true;
+  try {
+    if (currentPlaylist) {
+      await api("/rest/v1/playlist_configs?id=eq." + encodeURIComponent(currentPlaylist.id), {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body,
+      });
+    } else {
+      await api("/rest/v1/playlist_configs", {
+        method: "POST",
+        headers: { Prefer: "return=minimal" },
+        body,
+      });
+    }
+    showMsg("Lista salva. O app pega a nova versão sozinho (hash mudou).", "ok");
+    await loadPlaylist();
+  } catch (e) {
+    showMsg(e.message, "error");
+  } finally {
+    $("plSave").disabled = false;
+  }
+}
+
+async function removePlaylist() {
+  if (!currentPlaylist) {
+    showMsg("Não há lista salva neste escopo.", "error");
+    return;
+  }
+  if (!confirm("Remover esta lista? As contas ativas ficam sem conteúdo até você salvar outra.")) return;
+  try {
+    await api("/rest/v1/playlist_configs?id=eq." + encodeURIComponent(currentPlaylist.id), {
+      method: "DELETE",
+      headers: { Prefer: "return=minimal" },
+    });
+    showMsg("Lista removida.", "ok");
+    await loadPlaylist();
+  } catch (e) {
+    showMsg(e.message, "error");
+  }
+}
+
+// ---------------- eventos ----------------
+$("cfgSave").onclick = () => {
+  const url = cleanUrl($("cfgUrl").value);
+  const key = $("cfgKey").value.trim();
+  if (!url.startsWith("https://") || !key) {
+    showMsg("Cole a URL https do projeto e a anon key.", "error");
+    return;
+  }
+  cfg = { url, key };
+  store.set(LS_CFG, JSON.stringify(cfg));
+  showMsg("");
+  render();
+};
+$("cfgChange").onclick = () => {
+  store.remove(LS_CFG);
+  cfg = null;
+  saveSession(null);
+  render();
+};
+$("loginBtn").onclick = async () => {
+  $("loginBtn").disabled = true;
+  try {
+    const data = await api("/auth/v1/token?grant_type=password", {
+      method: "POST",
+      noAuth: true,
+      body: { email: $("loginEmail").value.trim(), password: $("loginPass").value },
+    });
+    $("loginPass").value = "";
+    saveSession({
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+      user: data.user,
+    });
+    showMsg("");
+    await enterPanel();
+  } catch (e) {
+    showMsg(e.message, "error");
+  } finally {
+    $("loginBtn").disabled = false;
+  }
+};
+$("logoutBtn").onclick = async () => {
+  try { await api("/auth/v1/logout", { method: "POST" }); } catch (_) {}
+  currentPlaylist = null;
+  saveSession(null);
+  showMsg("");
+  render();
+};
+$("refreshBtn").onclick = async () => {
+  try { await loadAccounts(); await loadPlaylist(); showMsg("Atualizado.", "ok"); }
+  catch (e) { showMsg(e.message, "error"); }
+};
+$("plScope").onchange = () => loadPlaylist().catch((e) => showMsg(e.message, "error"));
+$("plKind").onchange = syncKindFields;
+$("plSave").onclick = savePlaylist;
+$("plRemove").onclick = removePlaylist;
+
+render();
+if (cfg && session) {
+  enterPanel().catch((e) => { showMsg(e.message, "error"); render(); });
+}
+
+</script>
+</body>
+</html>
