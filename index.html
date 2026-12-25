@@ -342,7 +342,7 @@ async function enterPanel() {
 
 async function loadAccounts() {
   accounts = await api(
-    "/rest/v1/accounts?select=user_id,email,display_name,status,created_at&order=created_at.asc"
+    "/rest/v1/accounts?select=user_id,email,display_name,status,created_at,expires_at&order=created_at.asc"
   );
   const counts = { pending: 0, active: 0, blocked: 0 };
   for (const a of accounts) counts[a.status] = (counts[a.status] || 0) + 1;
@@ -378,24 +378,52 @@ function accountCard(a) {
   meta.textContent = "ID " + a.user_id + (when ? " • criada em " + when : "");
   const row = document.createElement("div");
   row.className = "row";
+  const expired = a.status === "active" && a.expires_at && new Date(a.expires_at) <= new Date();
   const badge = document.createElement("span");
-  badge.className = "badge " + a.status;
-  badge.textContent =
+  badge.className = "badge " + (expired ? "blocked" : a.status);
+  badge.textContent = expired ? "Vencida" :
     a.status === "active" ? "Ativa" : a.status === "blocked" ? "Bloqueada" : "Pendente";
   row.appendChild(badge);
-  const mk = (label, status, cls) => {
+  const exp = document.createElement("div");
+  exp.className = "meta";
+  exp.textContent = a.expires_at
+    ? (expired ? "Venceu em " : "Vence em ") + new Date(a.expires_at).toLocaleDateString("pt-BR")
+    : "Sem validade (não vence)";
+  box.appendChild(exp);
+  const days = document.createElement("input");
+  days.type = "number"; days.min = "1"; days.value = "30";
+  days.style.maxWidth = "90px"; days.setAttribute("aria-label", "Dias de validade");
+  row.appendChild(days);
+  const mk = (label, fn, cls) => {
     const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = label;
+    b.type = "button"; b.textContent = label;
     if (cls) b.className = cls;
-    b.onclick = () => setStatus(a, status, b);
+    b.onclick = () => fn(b);
     return b;
   };
-  if (a.status !== "active") row.appendChild(mk("Ativar", "active", "primary"));
-  if (a.status === "active") row.appendChild(mk("Bloquear", "blocked", "danger ghost"));
-  if (a.status === "blocked") row.appendChild(mk("Voltar p/ pendente", "pending", "ghost"));
+  row.appendChild(mk(expired || a.status === "active" ? "Renovar dias" : "Ativar por dias",
+    (b) => setExpiry(a, parseInt(days.value, 10), b), "primary"));
+  row.appendChild(mk("Sem validade", (b) => setExpiry(a, null, b), "ghost"));
+  if (a.status === "active" && !expired)
+    row.appendChild(mk("Bloquear", (b) => setStatus(a, "blocked", b), "danger ghost"));
   box.append(who, meta, row);
   return box;
+}
+
+async function setExpiry(account, days, btn) {
+  if (days !== null && (!days || days < 1)) { showMsg("Informe os dias.", "error"); return; }
+  btn.disabled = true;
+  try {
+    const expires_at = days === null ? null
+      : new Date(Date.now() + days * 86400000).toISOString();
+    await api("/rest/v1/accounts?user_id=eq." + encodeURIComponent(account.user_id), {
+      method: "PATCH", headers: { Prefer: "return=minimal" },
+      body: { status: "active", expires_at },
+    });
+    showMsg(days === null ? "Conta " + account.email + " ativa sem validade."
+      : "Conta " + account.email + " ativa por " + days + " dia(s).", "ok");
+    await loadAccounts();
+  } catch (e) { showMsg(e.message, "error"); btn.disabled = false; }
 }
 
 async function setStatus(account, status, btn) {
