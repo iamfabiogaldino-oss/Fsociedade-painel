@@ -288,8 +288,8 @@ function friendlyError(status, detail) {
   if (d.includes("invalid login")) return "E-mail ou senha incorretos.";
   if (d.includes("email not confirmed")) return "E-mail ainda não confirmado no Supabase.";
   if (status === 401 || status === 403) return "Sem permissão. Confira se esta conta é admin.";
-  if (status === 404) return "Não encontrado. Confira a URL do projeto e se o SQL foi rodado.";
-  return "Algo falhou (" + status + "). Tente de novo.";
+  if (status === 404) return "Não encontrado (404): " + (detail || "sem detalhe");
+  return "Algo falhou (" + status + "): " + (detail || "sem detalhe");
 }
 
 async function refreshSession() {
